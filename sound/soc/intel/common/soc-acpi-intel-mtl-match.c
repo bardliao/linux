@@ -636,6 +636,46 @@ static const struct snd_soc_acpi_endpoint cs35l56_7_fb_endpoints[] = {
 	},
 };
 
+/* Group 1 carries UID 0 OT127 to DP6. Group 2 carries UID 1 OT127 to DP7. */
+static const struct snd_soc_acpi_endpoint cs35l57_left_companion_endpoints[] = {
+	{ .num = 0, .aggregated = 1, .group_id = 1, .group_position = 0 },
+	{ .num = 2, .group_id = 1, .group_position = 0 },
+};
+
+static const struct snd_soc_acpi_endpoint cs35l57_right_companion_endpoints[] = {
+	{ .num = 0, .aggregated = 1, .group_id = 1, .group_position = 1 },
+	{ .num = 2, .group_id = 2, .group_position = 0 },
+};
+
+static const struct snd_soc_acpi_endpoint cs42l43_companion_endpoints[] = {
+	{ .num = 0 }, /* Jack playback */
+	{ .num = 1 }, /* DMIC capture */
+	{ .num = 2 }, /* Jack capture */
+	{ .num = 3, .group_id = 1, .group_position = 1 }, /* DP6 */
+	{ .num = 4, .group_id = 2, .group_position = 1 }, /* DP7 */
+};
+
+static const struct snd_soc_acpi_adr_device cs35l57_cs42l43_l3_adr[] = {
+	{
+		.adr = 0x00033001FA355701ull,
+		.num_endpoints = ARRAY_SIZE(cs35l57_left_companion_endpoints),
+		.endpoints = cs35l57_left_companion_endpoints,
+		.name_prefix = "AMP1",
+	},
+	{
+		.adr = 0x00033101FA355701ull,
+		.num_endpoints = ARRAY_SIZE(cs35l57_right_companion_endpoints),
+		.endpoints = cs35l57_right_companion_endpoints,
+		.name_prefix = "AMP2",
+	},
+	{
+		.adr = 0x00033001FA424301ull,
+		.num_endpoints = ARRAY_SIZE(cs42l43_companion_endpoints),
+		.endpoints = cs42l43_companion_endpoints,
+		.name_prefix = "cs42l43",
+	},
+};
+
 static const struct snd_soc_acpi_adr_device cs35l56_0_adr[] = {
 	{
 		.adr = 0x00003301FA355601ull,
@@ -1179,6 +1219,15 @@ static const struct snd_soc_acpi_link_adr mtl_cs42l43_l0[] = {
 	{}
 };
 
+static const struct snd_soc_acpi_link_adr mtl_cs35l57_cs42l43_l3[] = {
+	{
+		.mask = BIT(3),
+		.num_adr = ARRAY_SIZE(cs35l57_cs42l43_l3_adr),
+		.adr_d = cs35l57_cs42l43_l3_adr,
+	},
+	{}
+};
+
 static const struct snd_soc_acpi_link_adr mtl_cs42l43_cs35l56[] = {
 	{
 		.mask = BIT(0),
@@ -1501,6 +1550,13 @@ struct snd_soc_acpi_mach snd_soc_acpi_intel_mtl_sdw_machines[] = {
 		.links = mtl_cs35l56_x6_link0_link1_fb,
 		.drv_name = "sof_sdw",
 		.sof_tplg_filename = "sof-mtl-cs35l56-l01-fb6.tplg"
+	},
+	{
+		.link_mask = BIT(3),
+		.links = mtl_cs35l57_cs42l43_l3,
+		.drv_name = "sof_sdw",
+		.sof_tplg_filename = "sof-mtl-dummy.tplg",
+		.get_function_tplg_files = sof_sdw_get_tplg_files,
 	},
 	{
 		.link_mask = BIT(0),
