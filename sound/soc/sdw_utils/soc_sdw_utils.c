@@ -2721,15 +2721,17 @@ static int is_sdca_endpoint_present(struct device *dev,
 /*
  * A companion amp gets its audio data from the main amp, which in turn gets it from the
  * host through its regular speaker endpoint. Make sure that the regular speaker endpoint
- * of each main amp is present.
+ * of each main amp is present, and that the companion amps are on the same link as the
+ * main amp.
  */
-static int asoc_sdw_check_companion_amp_speaker(struct device *dev,
-						struct asoc_sdw_endpoint *soc_ends,
-						int num_ends,
-						struct asoc_sdw_companion_amp_endpoint *comp_ends,
-						int num_comp_amps)
+static int asoc_sdw_check_companion_amps(struct device *dev,
+					 struct asoc_sdw_endpoint *soc_ends,
+					 int num_ends,
+					 struct asoc_sdw_companion_amp_endpoint *comp_ends,
+					 int num_comp_amps)
 {
 	const struct asoc_sdw_endpoint *main_amp;
+	const struct asoc_sdw_endpoint *comp_end;
 	int i, j;
 
 	for (i = 0; i < num_comp_amps; i++) {
@@ -2751,6 +2753,19 @@ static int asoc_sdw_check_companion_amp_speaker(struct device *dev,
 			dev_err(dev, "companion amp group %d: no speaker endpoint for main amp %s\n",
 				i, main_amp->codec_name);
 			return -EINVAL;
+		}
+
+		/*
+		 * The companion stream is a peripheral to peripheral stream, which can only
+		 * be exchanged between peripherals on the same link.
+		 */
+		list_for_each_entry(comp_end, &comp_ends[i].comp_ends, list) {
+			if (comp_end->link_mask != main_amp->link_mask) {
+				dev_err(dev,
+					"companion amp group %d: %s and main amp %s are on different links\n",
+					i, comp_end->codec_name, main_amp->codec_name);
+				return -EINVAL;
+			}
 		}
 	}
 
@@ -3000,8 +3015,8 @@ int asoc_sdw_parse_sdw_endpoints(struct device *dev,
 		ctx->append_dai_type |= (num_link_dailinks > 1);
 	}
 
-	ret = asoc_sdw_check_companion_amp_speaker(dev, soc_ends, soc_end - soc_ends, comp_ends,
-						   hweight32(companion_amp_mask));
+	ret = asoc_sdw_check_companion_amps(dev, soc_ends, soc_end - soc_ends, comp_ends,
+					    hweight32(companion_amp_mask));
 	if (ret)
 		return ret;
 
