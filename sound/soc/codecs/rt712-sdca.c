@@ -1663,6 +1663,25 @@ static void rt712_sdca_shutdown(struct snd_pcm_substream *substream,
 	snd_soc_dai_set_dma_data(dai, substream, NULL);
 }
 
+static struct sdw_stream_runtime *rt712_sdca_get_sdw_stream(struct snd_pcm_substream *substream,
+							     struct snd_soc_dai *dai)
+{
+	struct snd_soc_pcm_runtime *rtd;
+	struct snd_soc_dai *cpu_dai;
+
+	if (dai->id != RT712_AIF4)
+		return snd_soc_dai_get_dma_data(dai, substream);
+
+	/*
+	 * The companion stream is owned by the main amp, which is the CPU DAI of the
+	 * codec-to-codec link and uses the capture direction.
+	 */
+	rtd = snd_soc_substream_to_rtd(substream);
+	cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+
+	return snd_soc_dai_get_stream(cpu_dai, SNDRV_PCM_STREAM_CAPTURE);
+}
+
 static int rt712_sdca_pcm_hw_params(struct snd_pcm_substream *substream,
 				struct snd_pcm_hw_params *params,
 				struct snd_soc_dai *dai)
@@ -1674,24 +1693,15 @@ static int rt712_sdca_pcm_hw_params(struct snd_pcm_substream *substream,
 	struct sdw_stream_runtime *sdw_stream;
 	int retval, port;
 	unsigned int sampling_rate;
-	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
-	struct snd_soc_dai *cpu_dai;
 
 	dev_dbg(dai->dev, "%s %s id %d", __func__, dai->name, dai->id);
 	dev_dbg(dai->dev, "%s substream stream %d", __func__, substream->stream);
 
-	if (dai->id == RT712_AIF4) {
-		cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
-		dev_dbg(dai->dev, "%s cpu_dai %s id %d", __func__, cpu_dai->name, cpu_dai->id);
-
-		sdw_stream = snd_soc_dai_get_stream(cpu_dai, 1);
-		if (IS_ERR(sdw_stream)) {
-			dev_err(rtd->dev, "%s no stream found for DAI %s id %d\n",
-				__func__, cpu_dai->name, cpu_dai->id);
-			return PTR_ERR(sdw_stream);
-		}
-	} else {
-		sdw_stream = snd_soc_dai_get_dma_data(dai, substream);
+	sdw_stream = rt712_sdca_get_sdw_stream(substream, dai);
+	if (IS_ERR(sdw_stream)) {
+		dev_err(dai->dev, "%s no stream found for DAI %s id %d\n",
+			__func__, dai->name, dai->id);
+		return PTR_ERR(sdw_stream);
 	}
 
 	if (!sdw_stream)
@@ -1798,8 +1808,7 @@ static int rt712_sdca_pcm_hw_free(struct snd_pcm_substream *substream,
 {
 	struct snd_soc_component *component = dai->component;
 	struct rt712_sdca_priv *rt712 = snd_soc_component_get_drvdata(component);
-	struct sdw_stream_runtime *sdw_stream =
-		snd_soc_dai_get_dma_data(dai, substream);
+	struct sdw_stream_runtime *sdw_stream = rt712_sdca_get_sdw_stream(substream, dai);
 
 	if (!rt712->slave)
 		return -EINVAL;
