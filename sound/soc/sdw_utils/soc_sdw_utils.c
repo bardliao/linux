@@ -2108,19 +2108,21 @@ void *asoc_sdw_c_amp_get_sdw_stream(struct snd_soc_dai *dai, int direction)
 {
 	void *sdw_stream = snd_soc_dai_dma_data_get(dai, direction);
 
-	dev_dbg(dai->dev, "%s %s id %d direction %d", __func__, dai->name, dai->id, direction);
+	dev_dbg(dai->dev, "%s %s id %d direction %d", __func__, dai->name,
+		dai->id, direction);
 
 	return sdw_stream ? sdw_stream : ERR_PTR(-EINVAL);
 }
 EXPORT_SYMBOL_NS(asoc_sdw_c_amp_get_sdw_stream, "SND_SOC_SDW_UTILS");
 
-int asoc_sdw_c_amp_startup(struct snd_pcm_substream *substream, struct snd_soc_dai *dai)
+int asoc_sdw_c_amp_link_startup(struct snd_pcm_substream *substream)
 {
-	struct sdw_stream_runtime *sdw_stream = NULL;
-	int ret;
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
+	struct sdw_stream_runtime *sdw_stream;
+	int i, ret;
 
-	dev_dbg(dai->dev, "%s substream stream %d dai %s id %d",
-		__func__, substream->stream, dai->name, dai->id);
+	dev_dbg(rtd->dev, "%s substream stream %d\n", __func__, substream->stream);
 
 	/* Reuse the shared DAI stream if another DAPM path already started it. */
 	sdw_stream = snd_soc_dai_get_stream(dai, substream->stream);
@@ -2142,20 +2144,27 @@ int asoc_sdw_c_amp_startup(struct snd_pcm_substream *substream, struct snd_soc_d
 
 	sdw_stream->transport_type = SDW_TRANSPORT_PERIPHERAL_PERIPHERAL;
 
+	for_each_rtd_dais(rtd, i, dai) {
+		snd_soc_dai_set_stream(dai, sdw_stream, SNDRV_PCM_STREAM_PLAYBACK);
+		snd_soc_dai_set_stream(dai, sdw_stream, SNDRV_PCM_STREAM_CAPTURE);
+	}
+
 	return 0;
 }
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_startup, "SND_SOC_SDW_UTILS");
+EXPORT_SYMBOL_NS(asoc_sdw_c_amp_link_startup, "SND_SOC_SDW_UTILS");
 
-int asoc_sdw_c_amp_hw_params(struct snd_pcm_substream *substream,
-	struct snd_pcm_hw_params *params, struct snd_soc_dai *dai)
+int asoc_sdw_c_amp_link_hw_params(struct snd_pcm_substream *substream,
+				  struct snd_pcm_hw_params *params)
 {
-	struct sdw_slave *slave = dev_to_sdw_dev(dai->dev);
-	struct sdw_stream_runtime *sdw_stream = NULL;
-	struct sdw_stream_config sconfig = {0};
-	struct sdw_port_config pconfig = {0};
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
+	struct sdw_stream_runtime *sdw_stream;
+	struct sdw_stream_config sconfig = { };
+	struct sdw_port_config pconfig = { };
+	struct sdw_slave *slave;
 	int retval;
 
-	dev_dbg(dai->dev, "%s substream stream %d", __func__, substream->stream);
+	dev_dbg(rtd->dev, "%s substream stream %d", __func__, substream->stream);
 
 	sdw_stream = snd_soc_dai_get_dma_data(dai, substream);
 	if (!sdw_stream)
@@ -2166,21 +2175,22 @@ int asoc_sdw_c_amp_hw_params(struct snd_pcm_substream *substream,
 	sconfig.type = SDW_STREAM_PCM;
 	sconfig.transport_type = SDW_TRANSPORT_PERIPHERAL_PERIPHERAL;
 
+	/* All slaves are on the same bus so all have the same slave->master */
+	slave = dev_to_sdw_dev(dai->dev);
 	retval = sdw_stream_add_master(slave->bus, &sconfig, &pconfig, 1, sdw_stream);
 	if (retval) {
 		dev_err(dai->dev, "%s: Unable to add master, ret=%d\n", __func__, retval);
 		return retval;
 	}
 
-	snd_soc_dai_set_stream(dai, sdw_stream, SNDRV_PCM_STREAM_PLAYBACK);
-	snd_soc_dai_set_stream(dai, sdw_stream, SNDRV_PCM_STREAM_CAPTURE);
-
 	return 0;
 }
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_hw_params, "SND_SOC_SDW_UTILS");
+EXPORT_SYMBOL_NS(asoc_sdw_c_amp_link_hw_params, "SND_SOC_SDW_UTILS");
 
-int asoc_sdw_c_amp_prepare(struct snd_pcm_substream *substream, struct snd_soc_dai *dai)
+int asoc_sdw_c_amp_link_prepare(struct snd_pcm_substream *substream)
 {
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct sdw_stream_runtime *sdw_stream;
 	int ret;
 
@@ -2189,10 +2199,7 @@ int asoc_sdw_c_amp_prepare(struct snd_pcm_substream *substream, struct snd_soc_d
 	 * so it can be enabled from either direction.
 	 */
 
-	dev_dbg(dai->dev, "%s %s id %d", __func__, dai->name, dai->id);
-	dev_dbg(dai->dev, "%s substream stream %d", __func__, substream->stream);
-
-	/* Assume there is only one main amp */
+	dev_dbg(rtd->dev, "%s substream stream %d", __func__, substream->stream);
 
 	sdw_stream = snd_soc_dai_get_stream(dai, substream->stream);
 	if (IS_ERR(sdw_stream)) {
@@ -2216,18 +2223,19 @@ int asoc_sdw_c_amp_prepare(struct snd_pcm_substream *substream, struct snd_soc_d
 
 	return ret;
 }
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_prepare, "SND_SOC_SDW_UTILS");
+EXPORT_SYMBOL_NS(asoc_sdw_c_amp_link_prepare, "SND_SOC_SDW_UTILS");
 
-int asoc_sdw_c_amp_hw_free(struct snd_pcm_substream *substream,
-				struct snd_soc_dai *dai)
+int asoc_sdw_c_amp_link_hw_free(struct snd_pcm_substream *substream)
 {
-	struct sdw_slave *slave = dev_to_sdw_dev(dai->dev);
-	struct sdw_stream_runtime *sdw_stream;
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
+	struct sdw_stream_runtime *sdw_stream =
+		snd_soc_dai_get_dma_data(dai, substream);
+	struct sdw_slave *slave;
 	int ret = 0;
 	int cleanup_ret;
 
-	dev_dbg(dai->dev, "%s substream stream %d dai %s id %d",
-		__func__, substream->stream, dai->name, dai->id);
+	dev_dbg(dai->dev, "%s substream stream %d", __func__, substream->stream);
 
 	/* Assume there is only one main amp */
 	sdw_stream = snd_soc_dai_get_stream(dai, substream->stream);
@@ -2237,8 +2245,8 @@ int asoc_sdw_c_amp_hw_free(struct snd_pcm_substream *substream,
 	}
 
 	/*
-	 * A failed prepare/enable leaves the stream CONFIGURED/PREPARED; still remove it from
-	 * the bus
+	 * A failed prepare/enable leaves the stream CONFIGURED/PREPARED;
+	 * still remove it from the bus
 	 */
 	if (sdw_stream->state == SDW_STREAM_ENABLED) {
 		cleanup_ret = sdw_disable_stream(sdw_stream);
@@ -2263,15 +2271,8 @@ int asoc_sdw_c_amp_hw_free(struct snd_pcm_substream *substream,
 		}
 	}
 
-	cleanup_ret = sdw_stream_remove_slave(slave, sdw_stream);
-	if (cleanup_ret < 0) {
-		dev_err(dai->dev, "%s: remove slave failed: %d\n",
-			__func__, cleanup_ret);
-		if (!ret)
-			ret = cleanup_ret;
-		return ret;
-	}
-
+	/* All slaves are on the same bus so all have the same slave->master */
+	slave = dev_to_sdw_dev(dai->dev);
 	cleanup_ret = sdw_stream_remove_master(slave->bus, sdw_stream);
 	if (cleanup_ret < 0) {
 		dev_err(dai->dev, "remove master from stream %s failed: %d\n",
@@ -2282,28 +2283,31 @@ int asoc_sdw_c_amp_hw_free(struct snd_pcm_substream *substream,
 
 	return ret;
 }
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_hw_free, "SND_SOC_SDW_UTILS");
+EXPORT_SYMBOL_NS(asoc_sdw_c_amp_link_hw_free, "SND_SOC_SDW_UTILS");
 
-void asoc_sdw_c_amp_shutdown(struct snd_pcm_substream *substream,
-				struct snd_soc_dai *dai)
+void asoc_sdw_c_amp_link_shutdown(struct snd_pcm_substream *substream)
 {
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct sdw_stream_runtime *sdw_stream;
+	int i;
 
-	dev_dbg(dai->dev, "%s %s id %d", __func__, dai->name, dai->id);
-	dev_dbg(dai->dev, "%s substream stream %d", __func__, substream->stream);
+	dev_dbg(rtd->dev, "%s substream stream %d", __func__, substream->stream);
 
 	sdw_stream = snd_soc_dai_get_stream(dai, substream->stream);
 	if (!IS_ERR_OR_NULL(sdw_stream) && !list_empty(&sdw_stream->master_list)) {
-		dev_err(dai->dev, "%s stream still has master runtimes\n", __func__);
+		dev_err(rtd->dev, "%s stream still has master runtimes\n", __func__);
 		return;
 	}
 
 	sdw_shutdown_stream(substream);
 
-	snd_soc_dai_stream_dma_data_set_playback(dai, NULL);
-	snd_soc_dai_stream_dma_data_set_capture(dai, NULL);
+	for_each_rtd_dais(rtd, i, dai) {
+		snd_soc_dai_stream_dma_data_set_playback(dai, NULL);
+		snd_soc_dai_stream_dma_data_set_capture(dai, NULL);
+	}
 }
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_shutdown, "SND_SOC_SDW_UTILS");
+EXPORT_SYMBOL_NS(asoc_sdw_c_amp_link_shutdown, "SND_SOC_SDW_UTILS");
 
 static bool asoc_sdw_is_unique_device(const struct snd_soc_acpi_link_adr *adr_link,
 				      unsigned int sdw_version,
