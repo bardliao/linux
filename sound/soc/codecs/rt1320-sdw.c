@@ -3675,7 +3675,6 @@ static const struct snd_soc_dai_ops rt1320_aif_dai_ops = {
 };
 
 static const struct snd_soc_dai_ops rt1320_comp_dai_asoc_ops = {
-	.probe = asoc_sdw_c_amp_probe,
 	.startup = asoc_sdw_c_amp_startup,
 	.prepare = asoc_sdw_c_amp_prepare,
 	.hw_params = rt1320_sdw_hw_params,
