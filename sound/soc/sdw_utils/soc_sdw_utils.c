@@ -2223,7 +2223,7 @@ int asoc_sdw_c_amp_link_prepare(struct snd_pcm_substream *substream)
 	int ret;
 
 	/*
-	 * The companion stream is set for both directions in asoc_sdw_c_amp_hw_params(),
+	 * The companion stream is set for both directions in asoc_sdw_c_amp_link_startup(),
 	 * so it can be enabled from either direction.
 	 */
 

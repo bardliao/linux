@@ -3503,20 +3503,8 @@ _add_slave_:
 			return -EINVAL;
 		}
 	} else if (dai->id == RT1320_AIF3) {
-		retval = asoc_sdw_c_amp_hw_params(substream, params, dai);
-		if (retval) {
-			dev_err(dai->dev, "%s: master companion stream configuration failed, ret=%d\n",
-				__func__, retval);
-			return retval;
-		}
-		stream_config.transport_type = SDW_TRANSPORT_PERIPHERAL_PERIPHERAL;
 		retval = sdw_stream_add_slave(rt1320->sdw_slave, &stream_config,
 			&companion_config, 1, sdw_stream);
-		if (retval) {
-			sdw_stream_remove_master(rt1320->sdw_slave->bus, sdw_stream);
-			dev_err(dai->dev, "%s: Unable to add slave, ret=%d\n", __func__, retval);
-			return retval;
-		}
 	} else
 		return -EINVAL;
 	if (retval) {
@@ -3675,12 +3663,10 @@ static const struct snd_soc_dai_ops rt1320_aif_dai_ops = {
 };
 
 static const struct snd_soc_dai_ops rt1320_comp_dai_asoc_ops = {
-	.startup = asoc_sdw_c_amp_startup,
-	.prepare = asoc_sdw_c_amp_prepare,
 	.hw_params = rt1320_sdw_hw_params,
-	.hw_free	= asoc_sdw_c_amp_hw_free,
+	.hw_free	= rt1320_sdw_pcm_hw_free,
 	.set_stream	= rt1320_set_sdw_stream,
-	.shutdown	= asoc_sdw_c_amp_shutdown,
+	.shutdown	= rt1320_sdw_shutdown,
 	.get_stream = asoc_sdw_c_amp_get_sdw_stream,
 };
 
