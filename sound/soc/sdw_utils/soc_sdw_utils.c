@@ -2104,18 +2104,6 @@ void asoc_sdw_shutdown(struct snd_pcm_substream *substream)
 }
 EXPORT_SYMBOL_NS(asoc_sdw_shutdown, "SND_SOC_SDW_UTILS");
 
-int asoc_sdw_c_amp_probe(struct snd_soc_dai *dai)
-{
-	void *data = dev_get_drvdata(dai->dev);
-
-	dev_dbg(dai->dev, "%s %s id %d", __func__, dai->name, dai->id);
-
-	snd_soc_dai_set_drvdata(dai, data);
-
-	return 0;
-}
-EXPORT_SYMBOL_NS(asoc_sdw_c_amp_probe, "SND_SOC_SDW_UTILS");
-
 void *asoc_sdw_c_amp_get_sdw_stream(struct snd_soc_dai *dai, int direction)
 {
 	void *sdw_stream = snd_soc_dai_dma_data_get(dai, direction);
