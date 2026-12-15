@@ -282,11 +282,11 @@ static const struct snd_soc_acpi_adr_device rt713_vb_3_adr[] = {
 	}
 };
 
-static const struct snd_soc_acpi_adr_device rt1320_3_group1_adr[] = {
+static const struct snd_soc_acpi_adr_device rt1320_3_comp_adr[] = {
 	{
 		.adr = 0x000330025D132001ull,
-		.num_endpoints = 1,
-		.endpoints = &spk_r_endpoint,
+		.num_endpoints = ARRAY_SIZE(companion_amp_endpoint),
+		.endpoints = companion_amp_endpoint,
 		.name_prefix = "rt1320-1"
 	}
 };
@@ -479,13 +479,13 @@ static const struct snd_soc_acpi_link_adr ptl_sdw_rt712_vb_l3_rt1320_l2[] = {
 static const struct snd_soc_acpi_link_adr ptl_sdw_rt712_vb_l3_rt1320_l3[] = {
 	{
 		.mask = BIT(3),
-		.num_adr = ARRAY_SIZE(rt712_vb_3_group1_adr),
-		.adr_d = rt712_vb_3_group1_adr,
+		.num_adr = ARRAY_SIZE(rt712_vb_3_comp_adr),
+		.adr_d = rt712_vb_3_comp_adr,
 	},
 	{
 		.mask = BIT(3),
-		.num_adr = ARRAY_SIZE(rt1320_3_group1_adr),
-		.adr_d = rt1320_3_group1_adr,
+		.num_adr = ARRAY_SIZE(rt1320_3_comp_adr),
+		.adr_d = rt1320_3_comp_adr,
 	},
 	{}
 };
@@ -643,8 +643,9 @@ struct snd_soc_acpi_mach snd_soc_acpi_intel_ptl_sdw_machines[] = {
 		.link_mask = BIT(3),
 		.links = ptl_sdw_rt712_vb_l3_rt1320_l3,
 		.drv_name = "sof_sdw",
-		.machine_check = snd_soc_acpi_intel_rt712_vb_no_function_topology,
-		.sof_tplg_filename = "sof-ptl-rt712-l3-rt1320-l3.tplg",
+		.machine_check = snd_soc_acpi_intel_sdca_is_device_rt712_vb,
+		.sof_tplg_filename = "sof-ptl-dummy.tplg",
+		.get_function_tplg_files = sof_sdw_get_tplg_files,
 	},
 
 	{
