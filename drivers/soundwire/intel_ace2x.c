@@ -251,6 +251,11 @@ static int intel_ace2x_bpt_open_stream(struct sdw_intel *sdw, struct sdw_slave *
 		len, num_frames, data_per_frame);
 	dev_dbg(cdns->dev, "sizes pdi0 %d pdi1 %d tx_bandwidth %d rx_bandwidth %d\n",
 		pdi0_buffer_size, pdi1_buffer_size, tx_dma_bandwidth, rx_dma_bandwidth);
+	/* DEBUG: show whether the BDL midpoints are 128-byte aligned */
+	dev_info(cdns->dev, "BPT DEBUG: %s len %d frames %d (%d per frame) pdi0 %u (mid %% 128 = %u) pdi1 %u (mid %% 128 = %u)\n",
+		 str_read_write(command), len, num_frames, data_per_frame,
+		 pdi0_buffer_size, (pdi0_buffer_size / 2) % 128,
+		 pdi1_buffer_size, (pdi1_buffer_size / 2) % 128);
 
 	ret = hda_sdw_bpt_open(cdns->dev->parent, /* PCI device */
 			       sdw->instance, &sdw->bpt_ctx.bpt_tx_stream,

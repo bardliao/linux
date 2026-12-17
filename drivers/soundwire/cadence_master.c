@@ -2599,6 +2599,25 @@ static int check_frame_end(u32 footer)
 	return check_response(footer);
 }
 
+/* DEBUG: dump the PDI1 buffer around a bad BRA frame and its midpoint */
+static void sdw_cdns_bpt_dump(struct device *dev, u8 *dma_buffer,
+			      int dma_buffer_size, int offset)
+{
+	int start = max(0, round_down(offset, 16) - 64);
+	int end = min(dma_buffer_size, round_down(offset, 16) + 64);
+	int mid = dma_buffer_size / 2;
+
+	dev_err(dev, "BPT DEBUG: PDI1 size %d, bad offset %d, midpoint %d (%% 128 = %d)\n",
+		dma_buffer_size, offset, mid, mid % 128);
+	print_hex_dump(KERN_ERR, "BPT bad:  ", DUMP_PREFIX_OFFSET, 16, 4,
+		       dma_buffer + start, end - start, false);
+
+	start = max(0, round_down(mid, 16) - 64);
+	end = min(dma_buffer_size, round_down(mid, 16) + 64);
+	print_hex_dump(KERN_ERR, "BPT mid:  ", DUMP_PREFIX_OFFSET, 16, 4,
+		       dma_buffer + start, end - start, false);
+}
+
 int sdw_cdns_check_write_response(struct device *dev, u8 *dma_buffer,
 				  int dma_buffer_size, int num_frames)
 {
@@ -2624,6 +2643,7 @@ int sdw_cdns_check_write_response(struct device *dev, u8 *dma_buffer,
 		if (ret < 0) {
 			dev_err(dev, "%s: bad frame %d/%d start header %x\n",
 				__func__, i + 1, num_frames, header);
+			sdw_cdns_bpt_dump(dev, dma_buffer, dma_buffer_size, i * 8);
 			return ret;
 		}
 
@@ -2631,6 +2651,7 @@ int sdw_cdns_check_write_response(struct device *dev, u8 *dma_buffer,
 		if (ret < 0) {
 			dev_err(dev, "%s: bad frame %d/%d end footer %x\n",
 				__func__, i + 1, num_frames, footer);
+			sdw_cdns_bpt_dump(dev, dma_buffer, dma_buffer_size, i * 8 + 4);
 			return ret;
 		}
 
@@ -2708,6 +2729,8 @@ int sdw_cdns_check_read_response(struct device *dev, u8 *dma_buffer, int dma_buf
 		if (ret < 0) {
 			dev_err(dev, "%s: bad frame %d/%d start header %x\n",
 				__func__, i + 1, num_frames, header);
+			sdw_cdns_bpt_dump(dev, dma_buffer, dma_buffer_size,
+					  (u8 *)(p_data - 1) - dma_buffer);
 			return ret;
 		}
 
@@ -2734,6 +2757,8 @@ int sdw_cdns_check_read_response(struct device *dev, u8 *dma_buffer, int dma_buf
 		if (ret < 0) {
 			dev_err(dev, "%s: bad frame %d/%d end footer %x\n",
 				__func__, i + 1, num_frames, footer);
+			sdw_cdns_bpt_dump(dev, dma_buffer, dma_buffer_size,
+					  (u8 *)(p_data - 1) - dma_buffer);
 			return ret;
 		}
 
