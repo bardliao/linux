@@ -824,6 +824,36 @@ EXPORT_SYMBOL(cdns_read_ping_status);
  * IRQ handling
  */
 
+#define CDNS_PRESENT_CHECK_COUNT	3
+
+/*
+ * A Peripheral that loses sync restarts as Device0, so a Peripheral that
+ * is still reported with its own Device Number in PING frames has not left
+ * the bus. Read the latest PING status a few times and only consider the
+ * Peripheral present if it is reported in all of them.
+ */
+static bool cdns_is_peripheral_present(struct sdw_cdns *cdns, int dev_num)
+{
+	u32 val;
+	int i;
+
+	for (i = 0; i < CDNS_PRESENT_CHECK_COUNT; i++) {
+		if (i)
+			usleep_range(100, 150);
+
+		val = cdns_readl(cdns, CDNS_MCP_SLAVE_STAT);
+		/*
+		 * Each Device Number has a 2-bit status field in
+		 * CDNS_MCP_SLAVE_STAT, hence the dev_num * 2 shift.
+		 * A value of 0 means NOT_PRESENT.
+		 */
+		if (!((val >> (dev_num * 2)) & 0x3))
+			return false;
+	}
+
+	return true;
+}
+
 static int cdns_update_slave_status(struct sdw_cdns *cdns,
 				    u64 slave_intstat)
 {
@@ -863,6 +893,19 @@ static int cdns_update_slave_status(struct sdw_cdns *cdns,
 				status[i] = SDW_SLAVE_UNATTACHED;
 				set_status++;
 			}
+		}
+
+		/*
+		 * A single NOT_PRESENT status may come from a PING frame that
+		 * was not sampled correctly. Ignore it if the Peripheral is
+		 * still reported in the latest PING frames.
+		 */
+		if (set_status == 1 && status[i] == SDW_SLAVE_UNATTACHED && i &&
+		    cdns_is_peripheral_present(cdns, i)) {
+			dev_dbg_ratelimited(cdns->dev,
+					    "Peripheral %d NOT_PRESENT ignored, still reported in PING\n",
+					    i);
+			set_status = 0;
 		}
 
 		/*
