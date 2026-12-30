@@ -2028,7 +2028,7 @@ static void rt721_sdca_reset(struct rt721_sdca_priv *rt721)
 int rt721_sdca_io_init(struct device *dev, struct sdw_slave *slave)
 {
 	struct rt721_sdca_priv *rt721 = dev_get_drvdata(dev);
-	int val;
+	int val, ret;
 
 	rt721->disable_irq = false;
 	rt721->imp_sensing_done = false;
@@ -2088,6 +2088,20 @@ int rt721_sdca_io_init(struct device *dev, struct sdw_slave *slave)
 		regcache_mark_dirty(rt721->regmap);
 		regcache_cache_bypass(rt721->mbq_regmap, false);
 		regcache_mark_dirty(rt721->mbq_regmap);
+
+		/*
+		 * The codec may be initialized again without going through
+		 * resume, e.g. when it attaches again while a stream is
+		 * running. Restore the settings from the cache now.
+		 */
+		ret = regcache_sync(rt721->regmap);
+		if (ret < 0)
+			dev_err(&slave->dev, "%s: regcache_sync failed: %d\n",
+				__func__, ret);
+		ret = regcache_sync(rt721->mbq_regmap);
+		if (ret < 0)
+			dev_err(&slave->dev, "%s: mbq regcache_sync failed: %d\n",
+				__func__, ret);
 	} else
 		rt721->first_hw_init = true;
 
