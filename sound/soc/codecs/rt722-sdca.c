@@ -1889,6 +1889,7 @@ int rt722_sdca_io_init(struct device *dev, struct sdw_slave *slave)
 {
 	struct rt722_sdca_priv *rt722 = dev_get_drvdata(dev);
 	unsigned int val;
+	int ret;
 
 	rt722->disable_irq = false;
 
@@ -1935,6 +1936,16 @@ int rt722_sdca_io_init(struct device *dev, struct sdw_slave *slave)
 	if (rt722->first_hw_init) {
 		regcache_cache_bypass(rt722->regmap, false);
 		regcache_mark_dirty(rt722->regmap);
+
+		/*
+		 * The codec may be initialized again without going through
+		 * resume, e.g. when it attaches again while a stream is
+		 * running. Restore the settings from the cache now.
+		 */
+		ret = regcache_sync(rt722->regmap);
+		if (ret < 0)
+			dev_err(&slave->dev, "%s: regcache_sync failed: %d\n",
+				__func__, ret);
 	} else
 		rt722->first_hw_init = true;
 
