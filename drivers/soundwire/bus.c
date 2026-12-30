@@ -2022,6 +2022,16 @@ int sdw_handle_slave_status(struct sdw_bus *bus,
 			dev_err(&slave->dev,
 				"Update Slave status failed:%d\n", ret);
 		if (attached_initializing) {
+			/*
+			 * The Slave may have attached again while its streams
+			 * are running, restore the ports it lost.
+			 */
+			ret = sdw_slave_restore_ports(slave);
+			if (ret < 0)
+				dev_err(&slave->dev,
+					"Slave %d port restore failed: %d\n",
+					i, ret);
+
 			dev_dbg(&slave->dev,
 				"signaling initialization completion for Slave %d\n",
 				slave->dev_num);

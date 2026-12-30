@@ -972,6 +972,136 @@ msg_unlock:
 	return ret;
 }
 
+/* Bank switch on a single bus, without changing the stream states */
+static int sdw_bus_bank_switch(struct sdw_bus *bus)
+{
+	const struct sdw_master_ops *ops = bus->ops;
+	bool multi_link = bus->multi_link && bus->hw_sync_min_links <= 1;
+	int ret = 0;
+
+	if (multi_link)
+		mutex_lock(&bus->msg_lock);
+
+	if (ops->pre_bank_switch) {
+		ret = ops->pre_bank_switch(bus);
+		if (ret < 0)
+			goto unlock;
+	}
+
+	ret = sdw_bank_switch(bus, 1);
+	if (ret < 0)
+		goto unlock;
+
+	if (ops->post_bank_switch) {
+		ret = ops->post_bank_switch(bus);
+		if (ret < 0)
+			goto free;
+	}
+
+	if (!bus->bank_switch_timeout)
+		bus->bank_switch_timeout = DEFAULT_BANK_SWITCH_TIMEOUT;
+
+	ret = sdw_ml_sync_bank_switch(bus, multi_link);
+
+free:
+	if (ret < 0 && bus->defer_msg.msg) {
+		kfree(bus->defer_msg.msg->buf);
+		kfree(bus->defer_msg.msg);
+		bus->defer_msg.msg = NULL;
+	}
+unlock:
+	if (multi_link)
+		mutex_unlock(&bus->msg_lock);
+
+	return ret;
+}
+
+/**
+ * sdw_slave_restore_ports() - Restore the ports of a Slave that attached again
+ * @slave: Slave instance
+ *
+ * A Slave that loses sync and attaches again starts with its registers reset,
+ * while the streams using its ports may still be running. Program the frame
+ * shape and the port parameters again, prepare the ports and switch bank, so
+ * that the Slave follows the running streams again. Nothing is done if the
+ * Slave is not used by a running stream.
+ */
+int sdw_slave_restore_ports(struct sdw_slave *slave)
+{
+	struct sdw_bus *bus = slave->bus;
+	struct sdw_master_runtime *m_rt;
+	struct sdw_slave_runtime *s_rt;
+	struct sdw_port_runtime *p_rt;
+	struct sdw_msg msg;
+	bool used = false;
+	u8 frame_ctrl;
+	u32 addr;
+	int ret;
+
+	mutex_lock(&bus->bus_lock);
+
+	list_for_each_entry(m_rt, &bus->m_rt_list, bus_node) {
+		if (m_rt->stream->state != SDW_STREAM_ENABLED)
+			continue;
+		list_for_each_entry(s_rt, &m_rt->slave_rt_list, m_rt_node)
+			if (s_rt->slave == slave)
+				used = true;
+	}
+
+	if (!used) {
+		ret = 0;
+		goto unlock;
+	}
+
+	/*
+	 * Move the Slave to the current bank, so that the port parameters
+	 * are programmed in its inactive bank below.
+	 */
+	frame_ctrl = sdw_find_col_index(bus->params.col) |
+		     (sdw_find_row_index(bus->params.row) << 3);
+	addr = bus->params.curr_bank ? SDW_SCP_FRAMECTRL_B1 : SDW_SCP_FRAMECTRL_B0;
+
+	ret = sdw_fill_msg(&msg, slave, addr, 1, slave->dev_num,
+			   SDW_MSG_FLAG_WRITE, &frame_ctrl);
+	if (ret < 0)
+		goto unlock;
+	msg.ssp_sync = true;
+
+	ret = sdw_transfer(bus, &msg);
+	if (ret < 0) {
+		dev_err(&slave->dev, "SCP_FrameCtrl write failed: %d\n", ret);
+		goto unlock;
+	}
+
+	/* the bank change happens at the next SSP */
+	usleep_range(1000, 1500);
+
+	ret = sdw_program_params(bus, false);
+	if (ret < 0)
+		goto unlock;
+
+	list_for_each_entry(m_rt, &bus->m_rt_list, bus_node) {
+		if (m_rt->stream->state != SDW_STREAM_ENABLED)
+			continue;
+		list_for_each_entry(s_rt, &m_rt->slave_rt_list, m_rt_node) {
+			if (s_rt->slave != slave)
+				continue;
+			list_for_each_entry(p_rt, &s_rt->port_list, port_node) {
+				ret = sdw_prep_deprep_slave_ports(bus, s_rt, p_rt, true);
+				if (ret < 0)
+					goto unlock;
+			}
+		}
+	}
+
+	ret = sdw_bus_bank_switch(bus);
+
+unlock:
+	mutex_unlock(&bus->bus_lock);
+
+	return ret;
+}
+
 static struct sdw_port_runtime *sdw_port_alloc(struct list_head *port_list)
 {
 	struct sdw_port_runtime *p_rt;
